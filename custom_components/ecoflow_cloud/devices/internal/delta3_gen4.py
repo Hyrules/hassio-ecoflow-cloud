@@ -25,6 +25,13 @@ diagnostic-mode option: the bounded per-topic FIFOs keep the raw payload
 of every set/get/get_reply/status message in memory, so a diagnostics
 download always contains the raw protocol data.
 
+The classic DELTA 3 only triggers a "get all" request when the config
+entry is set up, so the device's reply (the one exchange that could
+carry converter-side values) is easy to miss. This class therefore adds
+a diagnostic button ("Capture raw frames") that resends the "get all"
+request on demand: press it, wait a few seconds, then download
+diagnostics to capture the raw request/reply pair.
+
 Notes on fields that cannot be fed over the cloud (verified against the
 device's actual heartbeats): the Gen 4 has no PV input, so Total In Power
 is derived from AC In Power; solar in power/current, AC line voltages and
@@ -45,15 +52,37 @@ classic cloud uploads rarely fill them. The Gen 4 heartbeats always do
 import logging
 from typing import Any, override
 
+from homeassistant.components.button import ButtonEntity
 from homeassistant.components.sensor import SensorEntity
+from homeassistant.helpers.entity import EntityCategory
 
 from custom_components.ecoflow_cloud.api import EcoflowApiClient
 from custom_components.ecoflow_cloud.device_data import DeviceData
 from custom_components.ecoflow_cloud.devices import EcoflowDeviceInfo
 from custom_components.ecoflow_cloud.devices.data_holder import PreparedData
 from custom_components.ecoflow_cloud.devices.internal.delta3 import Delta3
+from custom_components.ecoflow_cloud.entities import EcoFlowAbstractEntity
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class Gen4RawCaptureButton(ButtonEntity, EcoFlowAbstractEntity):
+    """Sends the "get all" request on demand.
+
+    The classic DELTA 3 only sends that request while the config entry is
+    being set up, so the device's reply — the one cloud exchange that
+    could carry more than BMS/CMS data — is easy to miss. Pressing this
+    button resends it; the request and the reply both land in the
+    bounded raw-capture FIFOs, and a diagnostics download taken a few
+    seconds later contains the raw protocol exchange.
+    """
+
+    def __init__(self, client: EcoflowApiClient, device):
+        super().__init__(client, device, "Capture raw frames", "gen4.raw-capture")
+        self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    async def async_press(self) -> None:
+        await self._client.quota_all(self._device.device_info.sn)
 
 
 class Delta3000Gen4(Delta3):
@@ -148,6 +177,10 @@ class Delta3000Gen4(Delta3):
             if getattr(sensor, "mqtt_key", None) in self._GEN4_VISIBLE_KEYS:
                 sensor._attr_entity_registry_enabled_default = True
         return sensors
+
+    @override
+    def buttons(self, client: EcoflowApiClient) -> list[ButtonEntity]:
+        return [Gen4RawCaptureButton(client, self)]
 
     @override
     def _prepare_data_get_reply_topic(self, raw_data: bytes) -> PreparedData:
