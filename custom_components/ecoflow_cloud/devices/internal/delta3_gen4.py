@@ -19,6 +19,12 @@ so the inherited sensors/numbers/switches/selects work unchanged. Set
 commands use the same Delta3SetCommand protobuf (254/17) as the classic
 DELTA 3.
 
+Because the Gen 4 telemetry is still being mapped out, this class also
+forces the raw MQTT frame capture on, regardless of the entry's
+diagnostic-mode option: the bounded per-topic FIFOs keep the raw payload
+of every set/get/get_reply/status message in memory, so a diagnostics
+download always contains the raw protocol data.
+
 Notes on fields that cannot be fed over the cloud (verified against the
 device's actual heartbeats): the Gen 4 has no PV input, so Total In Power
 is derived from AC In Power; solar in power/current, AC line voltages and
@@ -42,6 +48,8 @@ from typing import Any, override
 from homeassistant.components.sensor import SensorEntity
 
 from custom_components.ecoflow_cloud.api import EcoflowApiClient
+from custom_components.ecoflow_cloud.device_data import DeviceData
+from custom_components.ecoflow_cloud.devices import EcoflowDeviceInfo
 from custom_components.ecoflow_cloud.devices.data_holder import PreparedData
 from custom_components.ecoflow_cloud.devices.internal.delta3 import Delta3
 
@@ -50,6 +58,20 @@ _LOGGER = logging.getLogger(__name__)
 
 class Delta3000Gen4(Delta3):
     """EcoFlow DELTA 3000 Gen 4."""
+
+    @override
+    def __init__(self, device_info: EcoflowDeviceInfo, device_data: DeviceData):
+        super().__init__(device_info, device_data)
+        # Raw-frame capture is off by default and can be persisted off in
+        # the config entry (entries created before this class existed).
+        # Force it on for this development type: the per-topic FIFOs are
+        # bounded (20 messages) and only keep in-memory dicts, so the cost
+        # is negligible, and a diagnostics download always contains the
+        # raw MQTT payload — including the "get all" reply — even when
+        # the entry's diagnostic-mode option says off.
+        # ``_EcoflowDataHolder__collect_raw`` is the name-mangled private
+        # attribute of EcoflowDataHolder.
+        self.data._EcoflowDataHolder__collect_raw = True  # pylint: disable=protected-access  # pyright: ignore[reportAttributeAccessIssue]
 
     # Target keys read by the DELTA 3 entity mapping, mapped onto the raw
     # heartbeat keys the Gen 4 actually reports. Only the first source that
