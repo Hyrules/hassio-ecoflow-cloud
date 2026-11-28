@@ -29,11 +29,19 @@ defaults. The BMS heartbeat's ``chg_dsg_state`` already uses the
 entity expects, and the remain-time sentinels the firmware emits while
 not in that mode (e.g. 8382/64800) are clamped to 0 by the remain sensor's
 5000-minute cap.
+
+The classic DELTA 3 keeps seven of its entities hidden by default (the
+capacity pair trio, pack/cell voltages, max cell temp) because the
+classic cloud uploads rarely fill them. The Gen 4 heartbeats always do
+(via the aliases above), so this class re-enables them.
 """
 
 import logging
 from typing import Any, override
 
+from homeassistant.components.sensor import SensorEntity
+
+from custom_components.ecoflow_cloud.api import EcoflowApiClient
 from custom_components.ecoflow_cloud.devices.data_holder import PreparedData
 from custom_components.ecoflow_cloud.devices.internal.delta3 import Delta3
 
@@ -96,6 +104,28 @@ class Delta3000Gen4(Delta3):
         if isinstance(result, dict) and isinstance(result.get("params"), dict):
             self._apply_gen4_aliases(result["params"])
         return result
+
+    # Hidden by default in the classic DELTA 3 (its cloud uploads rarely
+    # fill them); the Gen 4 heartbeats always do, so show them.
+    _GEN4_VISIBLE_KEYS = frozenset(
+        {
+            "bms_design_cap",
+            "bms_full_cap",
+            "bms_remain_cap",
+            "bms_batt_vol",
+            "bms_min_cell_vol",
+            "bms_max_cell_vol",
+            "bms_max_cell_temp",
+        }
+    )
+
+    @override
+    def sensors(self, client: EcoflowApiClient) -> list[SensorEntity]:
+        sensors = super().sensors(client)
+        for sensor in sensors:
+            if getattr(sensor, "mqtt_key", None) in self._GEN4_VISIBLE_KEYS:
+                sensor._attr_entity_registry_enabled_default = True
+        return sensors
 
     @override
     def _prepare_data_get_reply_topic(self, raw_data: bytes) -> PreparedData:
