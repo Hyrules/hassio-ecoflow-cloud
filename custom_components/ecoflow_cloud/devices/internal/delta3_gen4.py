@@ -1,0 +1,87 @@
+"""EcoFlow DELTA 3000 Gen 4 device implementation.
+
+The Gen 4 is the 2026 generation of the DELTA 3 line (3072 Wh, 3600 W,
+16S LiFePO4). Its cloud telemetry only sends the BMS heartbeat and CMS
+heartbeat protobuf messages. The classic DELTA 3 additionally sends
+Display/Runtime property uploads (cmdFunc 254 / cmdId 21+22), which the
+parent DELTA_3 mapping reads for most entities (``bms_batt_soc``,
+``pow_get_ac_in``, ``flow_info_*``, ...). Because the Gen 4 never sends
+those, the parent mapping finds none of its keys and every entity stays
+unknown.
+
+Instead the Gen 4 reports the same physical quantities under the raw
+heartbeat field names (``soc``, ``design_cap``, ``input_watts``, ...) and
+reports the CMS state nested inside the CMS heartbeat message
+(``msg32_2_1_cms_batt_soc``, ``msg32_2_1_cms_max_chg_soc``, ...).
+
+This class aliases those keys onto the names the DELTA 3 entities expect,
+so the inherited sensors/numbers/switches/selects work unchanged. Set
+commands use the same Delta3SetCommand protobuf (254/17) as the classic
+DELTA 3.
+"""
+
+import logging
+from typing import Any, override
+
+from custom_components.ecoflow_cloud.devices.data_holder import PreparedData
+from custom_components.ecoflow_cloud.devices.internal.delta3 import Delta3
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class Delta3000Gen4(Delta3):
+    """EcoFlow DELTA 3000 Gen 4."""
+
+    # Target keys read by the DELTA 3 entity mapping, mapped onto the raw
+    # heartbeat keys the Gen 4 actually reports. Only the first source that
+    # is present is used, and an already-populated target is never
+    # overwritten, so if the firmware ever starts sending Display/Runtime
+    # uploads in the future those win over the heartbeat-derived aliases.
+    _GEN4_ALIASES: dict[str, tuple[str, ...]] = {
+        "bms_batt_soc": ("f32_show_soc", "act_soc", "soc"),
+        "bms_batt_soh": ("real_soh", "calendar_soh", "cycle_soh", "soh"),
+        "bms_design_cap": ("design_cap",),
+        "bms_full_cap": ("full_cap",),
+        "bms_remain_cap": ("remain_cap",),
+        "bms_batt_vol": ("vol",),
+        "bms_min_cell_vol": ("min_cell_vol",),
+        "bms_max_cell_vol": ("max_cell_vol",),
+        "bms_min_cell_temp": ("min_cell_temp",),
+        "bms_max_cell_temp": ("max_cell_temp",),
+        "bms_chg_dsg_state": ("chg_dsg_state",),
+        "bms_chg_rem_time": ("remain_time",),
+        "bms_dsg_rem_time": ("msg32_2_1_cms_dsg_rem_time",),
+        "cms_batt_soc": ("msg32_2_1_cms_batt_soc",),
+        "cms_chg_rem_time": ("msg32_2_1_cms_chg_rem_time",),
+        "cms_max_chg_soc": ("msg32_2_1_cms_max_chg_soc",),
+        "cms_min_dsg_soc": ("msg32_2_1_cms_min_dsg_soc",),
+        "pow_get_ac_in": ("input_watts",),
+        "pow_out_sum_w": ("output_watts",),
+        "pow_get_ac_out": ("output_watts",),
+    }
+
+    def _apply_gen4_aliases(self, flat: dict[str, Any]) -> None:
+        for target, sources in self._GEN4_ALIASES.items():
+            if target in flat:
+                continue
+            for src in sources:
+                if src in flat:
+                    flat[target] = flat[src]
+                    break
+
+    @override
+    def _prepare_data(self, raw_data: bytes) -> dict[str, Any]:
+        result = super()._prepare_data(raw_data)
+        if isinstance(result, dict) and isinstance(result.get("params"), dict):
+            self._apply_gen4_aliases(result["params"])
+        return result
+
+    @override
+    def _prepare_data_get_reply_topic(self, raw_data: bytes) -> PreparedData:
+        # The get_reply snapshot (the "get all" reply the device sends at
+        # setup) bypasses _prepare_data and is flattened separately, so the
+        # aliases must be applied here as well.
+        prepared = super()._prepare_data_get_reply_topic(raw_data)
+        if isinstance(prepared.params, dict) and isinstance(prepared.params.get("params"), dict):
+            self._apply_gen4_aliases(prepared.params["params"])
+        return prepared
