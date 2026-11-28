@@ -1,4 +1,9 @@
 # EcoFlow Cloud Integration for Home Assistant
+
+> **Personal test fork** of [tolwi/hassio-ecoflow-cloud](https://github.com/tolwi/hassio-ecoflow-cloud) v1.7.2 (Apache-2.0).
+> Adds **DELTA 3000 Gen 4** support — new device type `DELTA_3000_GEN4` (`Delta3000Gen4` class),
+> version **1.7.2.1**. Everything else is stock 1.7.2.
+
 [![GitHub release](https://img.shields.io/github/release/tolwi/hassio-ecoflow-cloud?include_prereleases=&sort=semver&color=blue)](https://github.com/tolwi/hassio-ecoflow-cloud/releases/)
 [![issues - hassio-ecoflow-cloud](https://img.shields.io/github/issues/tolwi/hassio-ecoflow-cloud)](https://github.com/tolwi/hassio-ecoflow-cloud/issues)
 [![GH-code-size](https://img.shields.io/github/languages/code-size/tolwi/hassio-ecoflow-cloud?color=red)](https://github.com/tolwi/hassio-ecoflow-cloud)

@@ -382,10 +382,15 @@ class EcoflowConfigFlow(ConfigFlow, domain=ECOFLOW_DOMAIN):
             CONF_DEVICE_NAME: user_input[CONF_DEVICE_NAME],
             CONF_DEVICE_TYPE: user_input[CONF_DEVICE_TYPE],
         }
+        # The DELTA 3000 Gen 4 is still in development here: raw frames are
+        # kept in memory for this type by default so a diagnostics download
+        # always contains the raw MQTT payload, without any extra UI step.
+        diagnostic_default = user_input[CONF_DEVICE_TYPE] == "DELTA_3000_GEN4"
+
         self.new_options[CONF_DEVICE_LIST][sn] = {
             OPTS_REFRESH_PERIOD_SEC: DEFAULT_REFRESH_PERIOD_SEC,
             OPTS_POWER_STEP: device.default_charging_power_step(),
-            OPTS_DIAGNOSTIC_MODE: False,
+            OPTS_DIAGNOSTIC_MODE: diagnostic_default,
             OPTS_VERBOSE_STATUS_MODE: False,
             OPTS_ASSUME_OFFLINE_SEC: DEFAULT_ASSUME_OFFLINE_SEC,
             OPTS_RESET_SENSORS_ON_OFFLINE: DEFAULT_RESET_SENSORS_ON_OFFLINE,
