@@ -18,6 +18,17 @@ This class aliases those keys onto the names the DELTA 3 entities expect,
 so the inherited sensors/numbers/switches/selects work unchanged. Set
 commands use the same Delta3SetCommand protobuf (254/17) as the classic
 DELTA 3.
+
+Notes on fields that cannot be fed over the cloud (verified against the
+device's actual heartbeats): the Gen 4 has no PV input, so Total In Power
+is derived from AC In Power; solar in power/current, AC line voltages and
+the per-port USB/DC 12 V outputs are converter-side readings that only
+exist on the LAN protocol, so those entities intentionally stay at their
+defaults. The BMS heartbeat's ``chg_dsg_state`` already uses the
+0=idle / 1=discharging / 2=charging encoding the Delta3 charging-state
+entity expects, and the remain-time sentinels the firmware emits while
+not in that mode (e.g. 8382/64800) are clamped to 0 by the remain sensor's
+5000-minute cap.
 """
 
 import logging
@@ -56,8 +67,18 @@ class Delta3000Gen4(Delta3):
         "cms_max_chg_soc": ("msg32_2_1_cms_max_chg_soc",),
         "cms_min_dsg_soc": ("msg32_2_1_cms_min_dsg_soc",),
         "pow_get_ac_in": ("input_watts",),
+        # Total In Power: the Gen 4 has no PV input, so the sum is the AC
+        # input alone (aliasing pow_get_ac_in too would double-count if a
+        # future firmware ever reports PV separately).
+        "pow_in_sum_w": ("input_watts",),
         "pow_out_sum_w": ("output_watts",),
         "pow_get_ac_out": ("output_watts",),
+        # Power-stage heatsink temperatures (MOS FET NTCs) are the closest
+        # heartbeat equivalent of the PCS temperature uploads.
+        "temp_pcs_dc": ("max_mos_temp",),
+        "temp_pcs_ac": ("max_mos_temp",),
+        # CMS "oil off" threshold = the backup-reserve SOC the app shows.
+        "energy_backup_start_soc": ("msg32_2_1_cms_oil_off_soc",),
     }
 
     def _apply_gen4_aliases(self, flat: dict[str, Any]) -> None:
