@@ -100,7 +100,7 @@ class Delta3000Gen4(Delta3):
         # the entry's diagnostic-mode option says off.
         # ``_EcoflowDataHolder__collect_raw`` is the name-mangled private
         # attribute of EcoflowDataHolder.
-        self.data._EcoflowDataHolder__collect_raw = True  # pylint: disable=protected-access  # pyright: ignore[reportAttributeAccessIssue]
+        self.data._EcoflowDataHolder__collect_raw = True  # type: ignore[attr-defined]  # pylint: disable=protected-access  # pyright: ignore[reportAttributeAccessIssue]
 
     # Target keys read by the DELTA 3 entity mapping, mapped onto the raw
     # heartbeat keys the Gen 4 actually reports. Only the first source that
